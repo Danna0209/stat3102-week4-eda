@@ -4,7 +4,7 @@ Graphical and statistical analysis of four datasets, written in **R** and **Quar
 as part of STAT3102 (Graphics, Multivariate Methods and Data Mining) at
 Macquarie University.
 
-📄 **[View the full report](https://YOUR-USERNAME.github.io/stat3102-week4-eda/analysis.html)**
+📄 **[View the full report](https://danna0209.github.io/stat3102-week4-eda/analysis.html)**
 
 ## What's inside
 
