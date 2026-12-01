@@ -1,0 +1,453 @@
+---
+title: "Exploratory Data Analysis: Week 4"
+subtitle: "STAT3102 - Graphics, Multivariate Methods and Data Mining"
+author: "Seo Yeon Pyo"
+date: "01/12/2026"
+format: 
+  html:
+    theme: cosmo
+    toc: true
+    toc-location: left
+    number-sections: true
+    code-fold: true
+    code-summary: "Show code"
+    embed-resources: true
+execute:
+  message: false
+  warning: false
+editor: visual
+---
+
+## Introduction
+
+This report explores four datasets using graphical and statistical methods in R:
+
+brain and body weights of mammals, Palmer penguins, anorexia treatments, and Titanic survival.
+
+```{r}
+#| label: setup
+library(tidyverse)
+library(palmerpenguins)
+library(GGally)
+library(marimekko)
+
+brains   <- read_csv("data/brains.csv")
+anorexia <- read_csv("data/ANOREXIA.csv")
+titanic  <- read_csv("data/titanic.csv")
+```
+
+## Exercise 1: Brain and Body Weight
+
+### Distributions of body and brain weight
+
+```{r}
+#| label: fig-histograms
+#| fig-cap: "Histograms of body weight and brain weight"
+#| layout-ncol: 2
+ggplot(brains, aes(x = bodyweight)) +
+  geom_histogram(bins = 25, fill = "steelblue", colour = "white") +
+  labs(title = "Body weight", x = "Body weight (kg)", y = "Number of species") +
+  theme_minimal()
+
+ggplot(brains, aes(x = brainweight)) +
+  geom_histogram(bins = 25, fill = "steelblue", colour = "white") +
+  labs(title = "Brain weight", x = "Brain weight (g)", y = "Number of species") +
+  theme_minimal()
+```
+
+```{r}
+#| label: tbl-outliers
+#| tbl-cap: "The four heaviest species"
+brains %>%
+  arrange(desc(bodyweight)) %>%
+  select(species, bodyweight, brainweight) %>%
+  head(4) %>%
+  knitr::kable()
+```
+
+### Brain weight vs body weight
+
+```{r}
+#| label: fig-scatter-raw
+#| fig-cap: "Brain weight vs body weight on the original scale"
+brains <- brains %>%
+  mutate(type = factor(animal, levels = c(3, 4, 5),
+                       labels = c("Primates", "Other mammals",
+                                  "Marsupials & monotremes")))
+
+ggplot(brains, aes(x = bodyweight, y = brainweight, colour = type)) +
+  geom_point(size = 2) +
+  labs(x = "Body weight (kg)", y = "Brain weight (g)", colour = "Animal type") +
+  theme_minimal()
+```
+
+### Log transformation
+
+```{r}
+#| label: log-transform
+brains <- brains %>%
+  mutate(log_body  = log(bodyweight),
+         log_brain = log(brainweight))
+
+summary(brains[, c("log_body", "log_brain")])
+```
+
+### Log-scale scatterplot with fitted line
+
+```{r}
+#| label: fig-scatter-log
+#| fig-cap: "log(brain weight) vs log(body weight) with least-squares line"
+ggplot(brains, aes(x = log_body, y = log_brain)) +
+  geom_point(aes(shape = type), size = 2.5) +
+  geom_smooth(method = "lm", se = FALSE, colour = "black",
+              linetype = "dashed", linewidth = 0.7) +
+  scale_shape_manual(values = c(16, 1, 17)) +
+  labs(x = "log(body weight)", y = "log(brain weight)", shape = "Animal type") +
+  theme_minimal()
+```
+
+### Comparing animal types
+
+```{r}
+#| label: tbl-residuals-by-type
+#| tbl-cap: "Mean residual from the log-scale regression, by animal type"
+fit_log <- lm(log_brain ~ log_body, data = brains)
+
+brains %>%
+  mutate(residual = resid(fit_log)) %>%
+  group_by(type) %>%
+  summarise(n = n(), mean_residual = round(mean(residual), 2)) %>%
+  knitr::kable()
+```
+
+### Linear regression: original vs log scale
+
+```{r}
+#| label: regression
+fit_raw <- lm(brainweight ~ bodyweight, data = brains)
+summary(fit_raw)
+summary(fit_log)
+```
+
+```{r}
+#| label: fig-residuals-raw
+#| fig-cap: "Residual diagnostics: original scale"
+#| fig-height: 6.5
+par(mfrow = c(2, 2))
+plot(fit_raw)
+```
+
+```{r}
+#| label: fig-residuals-log
+#| fig-cap: "Residual diagnostics: log scale"
+#| fig-height: 6.5
+par(mfrow = c(2, 2))
+plot(fit_log)
+```
+
+## Exercise 2: Palmer Penguins
+
+The `penguins` data contains measurements of 344 penguins from three species (Adélie, Chinstrap and Gentoo), collected on three islands in the Palmer Archipelago, Antarctica.
+
+### First look at the data
+
+```{r}
+#| label: penguins-head
+penguins <- palmerpenguins::penguins
+penguins
+```
+
+### Variables and data types
+
+```{r}
+#| label: penguins-glimpse
+glimpse(penguins)
+```
+
+### Adding an ID variable
+
+```{r}
+#| label: penguins-id
+penguins$ID <- c(1:344)
+head(penguins)
+```
+
+### Exploring each variable
+
+#### Categorical variables
+
+```{r}
+#| label: tbl-penguins-categorical
+#| tbl-cap: "Frequency tables for species, island, sex and year"
+#| layout-ncol: 4
+penguins %>% count(species) %>% knitr::kable()
+penguins %>% count(island)  %>% knitr::kable()
+penguins %>% count(sex)     %>% knitr::kable()
+penguins %>% count(year)    %>% knitr::kable()
+```
+
+#### Numeric Variables
+
+```{r}
+#| label: fig-penguins-histograms
+#| fig-cap: "Histograms of the four body measurements"
+#| fig-height: 5
+penguins %>%
+  select(bill_length_mm, bill_depth_mm, flipper_length_mm, body_mass_g) %>%
+  pivot_longer(everything(), names_to = "variable", values_to = "value") %>%
+  ggplot(aes(x = value)) +
+  geom_histogram(bins = 25, fill = "steelblue", colour = "white") +
+  facet_wrap(~ variable, scales = "free") +
+  labs(x = NULL, y = "Count") +
+  theme_minimal()
+```
+
+### Missing values
+
+```{r}
+#| label: tbl-missing-count
+#| tbl-cap: "Number of missing values in each variable"
+penguins %>%
+  summarise(across(everything(), ~ sum(is.na(.)))) %>%
+  knitr::kable()
+```
+
+```{r}
+#| label: tbl-missing-rows
+#| tbl-cap: "Penguins with at least one missing value"
+penguins[!complete.cases(penguins), ] %>%
+  knitr::kable()
+```
+
+### Relationships between pairs of variables
+
+```{r}
+#| label: fig-penguins-pairs
+#| fig-cap: "Pairwise plots of the penguin variables, coloured by species"
+#| fig-width: 11
+#| fig-height: 10
+penguins %>%
+  na.omit() %>%
+  select(species, island, sex, bill_length_mm, bill_depth_mm,
+         flipper_length_mm, body_mass_g) %>%
+  ggpairs(aes(colour = species, alpha = 0.6),
+          upper = list(continuous = wrap("cor", size = 3)),
+          progress = FALSE) +
+  theme_minimal(base_size = 9)
+```
+
+```{r}
+#| label: tbl-species-island
+#| tbl-cap: "Number of penguins of each species on each island"
+table(penguins$species, penguins$island) %>% knitr::kable()
+```
+
+### Bill depth vs bill length
+
+```{r}
+#| label: fig-bill
+#| fig-cap: "Bill depth vs bill length with a fitted line for each species (dashed grey line: all penguins combined)"
+ggplot(penguins, aes(x = bill_length_mm, y = bill_depth_mm, colour = species)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", se = FALSE) +
+  geom_smooth(aes(group = 1), method = "lm", se = FALSE,
+              colour = "grey40", linetype = "dashed") +
+  labs(x = "Bill length (mm)", y = "Bill depth (mm)", colour = "Species") +
+  theme_minimal()
+```
+
+### Body mass vs flipper length
+
+```{r}
+#| label: fig-flipper-mass
+#| fig-cap: "Body mass vs flipper length with a fitted line for each species"
+ggplot(penguins, aes(x = flipper_length_mm, y = body_mass_g, colour = species)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(x = "Flipper length (mm)", y = "Body mass (g)", colour = "Species") +
+  theme_minimal()
+```
+## Exercise 3: Anorexia Treatments
+The data contains the weights (lb) of 72 young girls before and after one of three treatments for anorexia: cognitive behavioural therapy, standard treatment (control) or family therapy.
+```{r}
+#| label: anorexia-prep
+anorexia <- anorexia %>%
+  mutate(tmt  = factor(tmt, levels = c(1, 2, 3),
+                       labels = c("Cognitive behavioural", "Control",
+                                  "Family therapy")),
+         diff = after - before)
+
+anorexia %>% count(tmt) %>% knitr::kable()
+```
+### Weights before and after treatment
+```{r}
+#| label: fig-anorexia-before-after
+#| fig-cap: "Weight before and after treatment, by treatment group"
+anorexia %>%
+  pivot_longer(c(before, after), names_to = "time", values_to = "weight") %>%
+  mutate(time = factor(time, levels = c("before", "after"),
+                       labels = c("Before", "After"))) %>%
+  ggplot(aes(x = tmt, y = weight, fill = time)) +
+  geom_boxplot() +
+  scale_fill_manual(values = c("lightblue", "steelblue")) +
+  labs(x = "Treatment", y = "Weight (lb)", fill = NULL) +
+  theme_minimal()
+```
+### Weight change by treatment
+```{r}
+#| label: fig-anorexia-diff
+#| fig-cap: "Weight change (after − before) by treatment; dashed line marks no change"
+ggplot(anorexia, aes(x = tmt, y = diff, fill = tmt)) +
+  geom_boxplot(show.legend = FALSE) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey40") +
+  labs(x = "Treatment", y = "Weight change (lb)") +
+  theme_minimal()
+```
+### Parellel line plots
+```{r}
+#| label: fig-anorexia-parallel
+#| fig-cap: "Parallel line plots: each line is one patient's weight before and after treatment"
+#| fig-width: 10
+#| fig-height: 4.5
+ggparcoord(data = anorexia,
+           columns = 1:2,
+           groupColumn = "tmt",
+           scale = "globalminmax") +
+  facet_wrap(~ tmt) +
+  labs(x = NULL, y = "Weight (lb)", colour = "Treatment") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+### Mean profit plot
+```{r}
+#| label: fig-anorexia-profile
+#| fig-cap: "Mean profile plot: mean weight before and after treatment for each group"
+anorexia %>%
+  group_by(tmt) %>%
+  summarise(Before = mean(before), After = mean(after)) %>%
+  pivot_longer(c(Before, After), names_to = "time", values_to = "mean_weight") %>%
+  mutate(time = factor(time, levels = c("Before", "After"))) %>%
+  ggplot(aes(x = time, y = mean_weight, colour = tmt, group = tmt, shape = tmt)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 3) +
+  labs(x = NULL, y = "Mean weight (lb)", colour = "Treatment", shape = "Treatment") +
+  theme_minimal()
+```
+
+### ANOVA of weight change by treatment
+```{r}
+#| label: anova
+fit_aov <- aov(diff ~ tmt, data = anorexia)
+summary(fit_aov)
+```
+```{r}
+#| label: tukey
+TukeyHSD(fit_aov)
+```
+### Checking the ANOVA assumptions
+```{r}
+#| label: fig-anova-checks
+#| fig-cap: "Residual diagnostics for the ANOVA model"
+#| fig-height: 4
+par(mfrow = c(1, 2))
+plot(fit_aov, which = 1:2)
+```
+```{r}
+#| label: assumption-tests
+shapiro.test(residuals(fit_aov))
+bartlett.test(diff ~ tmt, data = anorexia)
+```
+
+## Exercise 4: Titanic Survival
+The data records the class, age group, sex and survival of all 2,201 people aboard the Titanic.
+```{r}
+#| label: titanic-prep
+titanic <- titanic %>%
+  mutate(Class    = factor(Class, levels = c("First", "Second", "Third", "Crew")),
+         Survived = factor(Survived, levels = c("Yes", "No")),
+         Sex      = factor(Sex),
+         Age      = factor(Age, levels = c("Child", "Adult")))
+
+surv_colours <- c("Yes" = "seagreen", "No" = "firebrick")
+```
+
+### Survival by class, sex and age
+```{r}
+#| label: fig-titanic-single
+#| fig-cap: "Survival by class, sex and age group"
+#| layout-ncol: 3
+#| fig-width: 4
+#| fig-height: 4
+ggplot(titanic) +
+  geom_marimekko(aes(fill = Survived), formula = ~ Class | Survived,
+                 show_percentages = TRUE) +
+  scale_fill_manual(values = surv_colours) +
+  labs(title = "By class") + theme_marimekko()
+
+ggplot(titanic) +
+  geom_marimekko(aes(fill = Survived), formula = ~ Sex | Survived,
+                 show_percentages = TRUE) +
+  scale_fill_manual(values = surv_colours) +
+  labs(title = "By sex") + theme_marimekko()
+
+ggplot(titanic) +
+  geom_marimekko(aes(fill = Survived), formula = ~ Age | Survived,
+                 show_percentages = TRUE) +
+  scale_fill_manual(values = surv_colours) +
+  labs(title = "By age") + theme_marimekko()
+```
+### Survival by class and sex together
+```{r}
+#| label: fig-titanic-class-sex
+#| fig-cap: "Survival by class and sex"
+#| fig-width: 9
+ggplot(titanic) +
+  geom_marimekko(aes(fill = Survived), formula = ~ Class | Sex | Survived) +
+  scale_fill_manual(values = surv_colours) +
+  theme_marimekko()
+```
+```{r}
+#| label: tbl-titanic-rates
+#| tbl-cap: "Survival rate (%) by class and sex"
+titanic %>%
+  group_by(Class, Sex) %>%
+  summarise(n = n(), survival_rate = round(mean(Survived == "Yes") * 100, 1),
+            .groups = "drop") %>%
+  knitr::kable()
+```
+
+## Conclusion
+This report used graphical and statistical methods to explore four datasets.
+
+- **Brain and body weight:** Both variables were heavily right-skewed. A log
+  transformation turned a curved, outlier-dominated pattern into a clear linear
+  relationship (R² = 0.92) and produced a regression model whose assumptions were
+  reasonably met. Primates have brains about three times larger than expected for
+  their body size, while marsupials and monotremes have brains about half the
+  expected size.
+- **Palmer penguins:** Species explained most of the variation in body measurements,
+  causing the bimodal distributions. Gentoo penguins were clearly the largest.
+  The bill length–depth relationship showed Simpson's paradox: it was negative
+  overall but positive within every species, which shows why grouping variables
+  must be taken into account. Eleven penguins had missing values, two of them
+  with no measurements at all.
+- **Anorexia treatments:** Family therapy produced the largest average weight gain
+  (+7.3 lb), compared with +3.0 lb for cognitive behavioural therapy and −0.5 lb
+  for the control group. A one-way ANOVA confirmed a significant treatment effect
+  (F(2, 69) = 5.40, p = 0.007). Tukey's test showed the difference was between
+  family therapy and control.
+- **Titanic survival:** Sex was the strongest predictor of survival (73% of females
+  vs 21% of males), followed by class (62.5% in first class vs 25% in third class).
+  Mosaic plots showed how these factors combined: nearly all first-class women
+  survived, but fewer than half of third-class women did.
+
+Across all four exercised, the right choice of graph - and transformation - revealed patterns that summary statistics alone would have missed. 
+
+## References
+- Daly, F., Hand, D. J., Jones, M. C., Lunn, A. D., & McConway, K. J. (1995).
+  *Elements of Statistics*. Addison-Wesley.
+- Hand, D. J., Daly, F., Lunn, A. D., McConway, K. J., & Ostrowski, E. (1994).
+  *A Handbook of Small Data Sets*. Chapman & Hall.
+- Horst, A. M., Hill, A. P., & Gorman, K. B. (2020). *palmerpenguins: Palmer
+  Archipelago (Antarctica) penguin data*. R package.
+- Kałędkowski, D. (2026). *marimekko: Marimekko Plots for 'ggplot2'*. R package.
